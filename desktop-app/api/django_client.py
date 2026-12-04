@@ -4,7 +4,7 @@ from config import API_BASE_URL
 
 class DjangoAPIClient:
     def __init__(self):
-        self.base_url = "http://127.0.0.1:8000/api/auth"
+        self.base_url = f"{API_BASE_URL.rstrip('/')}/auth"
         self.token = None
     
     def set_token(self, token):

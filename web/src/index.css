@@ -1,71 +1,62 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  /* Awwwards-inspired Chemical Engineering 60-30-10 System:
+     60% Dominant: Warm Alabaster Lab Paper (#F4F2ED) & Parchment (#FAF9F6)
+     30% Secondary: Deep Reactor Obsidian (#111315) & Architectural Rules (#D8D4CA)
+     10% Accent: Signal Vermilion (#E84A27) — industrial gauge & valve highlight */
   :root {
-    --background: 222 47% 98%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 221 83% 32%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 178 60% 45%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 222 47% 96%;
-    --muted-foreground: 222 13% 45%;
-    --accent: 23 93% 55%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 222 47% 90%;
-    --input: 222 47% 85%;
-    --ring: 221 83% 32%;
-    --radius: 0.5rem;
-    
-    --sidebar-background: 222 47% 99%;
-    --sidebar-foreground: 222 47% 11%;
-    --sidebar-primary: 221 83% 32%;
-    --sidebar-primary-foreground: 210 40% 98%;
-    --sidebar-accent: 222 47% 96%;
-    --sidebar-accent-foreground: 222 47% 11%;
-    --sidebar-border: 222 47% 90%;
-    --sidebar-ring: 221 83% 32%;
+    --background: 42 23% 94%;
+    --foreground: 210 11% 7%;
+    --card: 45 33% 98%;
+    --card-foreground: 210 11% 7%;
+    --popover: 45 33% 98%;
+    --popover-foreground: 210 11% 7%;
+
+    /* 10% Accent: Signal Vermilion */
+    --primary: 11 81% 53%;
+    --primary-foreground: 45 33% 98%;
+
+    /* 30% Secondary: Reactor Obsidian */
+    --secondary: 210 11% 7%;
+    --secondary-foreground: 42 23% 94%;
+
+    --muted: 40 16% 88%;
+    --muted-foreground: 210 7% 40%;
+    --accent: 11 81% 53%;
+    --accent-foreground: 45 33% 98%;
+    --destructive: 0 76% 48%;
+    --destructive-foreground: 45 33% 98%;
+    --border: 40 14% 82%;
+    --input: 40 14% 80%;
+    --ring: 11 81% 53%;
+    --radius: 0.25rem;
   }
 
   .dark {
-    --background: 222 47% 7%;
-    --foreground: 210 40% 98%;
-    --card: 222 47% 10%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222 47% 10%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217 91% 65%;
-    --primary-foreground: 222 47% 11%;
-    --secondary: 178 60% 55%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 222 47% 15%;
-    --muted-foreground: 222 13% 65%;
-    --accent: 23 93% 60%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 222 47% 20%;
-    --input: 222 47% 20%;
-    --ring: 217 91% 65%;
-    
-    --sidebar-background: 222 47% 9%;
-    --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 217 91% 65%;
-    --sidebar-primary-foreground: 222 47% 11%;
-    --sidebar-accent: 222 47% 15%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 222 47% 20%;
-    --sidebar-ring: 217 91% 65%;
+    --background: 210 11% 7%;
+    --foreground: 42 23% 94%;
+    --card: 210 10% 10%;
+    --card-foreground: 42 23% 94%;
+    --popover: 210 10% 10%;
+    --popover-foreground: 42 23% 94%;
+    --primary: 11 84% 56%;
+    --primary-foreground: 210 11% 7%;
+    --secondary: 210 10% 14%;
+    --secondary-foreground: 42 23% 94%;
+    --muted: 210 10% 16%;
+    --muted-foreground: 40 10% 62%;
+    --accent: 11 84% 56%;
+    --accent-foreground: 210 11% 7%;
+    --destructive: 0 76% 52%;
+    --destructive-foreground: 42 23% 94%;
+    --border: 210 10% 20%;
+    --input: 210 10% 20%;
+    --ring: 11 84% 56%;
   }
 }
 
@@ -74,14 +65,58 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-foreground antialiased selection:bg-primary selection:text-primary-foreground;
     font-family: 'Inter', sans-serif;
+  }
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Space Grotesk', sans-serif;
+    letter-spacing: -0.025em;
+  }
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', monospace;
   }
 }
 
 @layer utilities {
-  .blur-backdrop {
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+  .bg-lab-grid {
+    background-image: radial-gradient(hsl(var(--foreground) / 0.12) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .bg-reactor-grid {
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .animate-ticker {
+    display: flex;
+    width: max-content;
+    animation: ticker-scroll 28s linear infinite;
+  }
+  .animate-ticker:hover {
+    animation-play-state: paused;
+  }
+  .animate-rise {
+    animation: rise-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes ticker-scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }

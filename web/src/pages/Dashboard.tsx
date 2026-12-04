@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, User, Upload, LayoutDashboard, FileText, MoreVertical, Eye, Download, Trash2 } from "lucide-react";
+import { Navigation } from "@/components/Navigation";
+import { Upload, FileText, MoreVertical, Eye, Download, Trash2, RefreshCw, CheckSquare, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "@/lib/api";
 import { toast } from "sonner";
@@ -8,6 +10,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -27,6 +30,7 @@ const Dashboard = () => {
   const [visibleCount, setVisibleCount] = useState(3);
   const [uploadsHistory, setUploadsHistory] = useState<UploadHistory[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
   const [selectedUploads, setSelectedUploads] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -37,15 +41,16 @@ const Dashboard = () => {
     setLoading(true);
     try {
       const result = await apiClient.getUploadHistory();
-      
+
       if (result.error) {
         toast.error(result.error);
         setLoading(false);
         return;
       }
 
-      if (result.data && (result.data as any).uploads) {
-        setUploadsHistory((result.data as any).uploads);
+      const payload = result.data as { uploads?: UploadHistory[] } | undefined;
+      if (payload?.uploads) {
+        setUploadsHistory(payload.uploads);
       }
     } catch (error) {
       console.error('Failed to fetch upload history:', error);
@@ -119,13 +124,15 @@ const Dashboard = () => {
       return;
     }
     try {
-      for (const uploadId of selectedUploads) {
-        await apiClient.deleteUpload(uploadId);
+      const result = await apiClient.bulkDeleteUploads(Array.from(selectedUploads));
+      if (result.error) {
+        toast.error(result.error);
+        return;
       }
       setUploadsHistory(uploadsHistory.filter(u => !selectedUploads.has(u.upload_id)));
       setSelectedUploads(new Set());
-      toast.success('Uploads deleted successfully');
-    } catch (error) {
+      toast.success('Selected uploads deleted');
+    } catch {
       toast.error('Failed to delete uploads');
     }
   };
@@ -147,59 +154,101 @@ const Dashboard = () => {
 
   const totalRows = uploadsHistory.reduce((sum, item) => sum + item.rows, 0);
   const totalSize = uploadsHistory.reduce((sum, item) => sum + (item.file_size || 0), 0);
+  const filteredUploads = searchTerm
+    ? uploadsHistory.filter((u) => u.filename.toLowerCase().includes(searchTerm.toLowerCase()))
+    : uploadsHistory;
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-background/80 blur-backdrop border-b border-border">
-        <div className="container mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <Button
-              variant="ghost"
-              onClick={() => navigate("/")}
-              className="rounded-md"
-            >
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back
-            </Button>
-            <h1 className="text-xl font-bold">Chemizer Analytics</h1>
-          </div>
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              onClick={() => navigate("/main")}
-              className="rounded-md"
-            >
-              <Upload className="h-4 w-4 mr-2" />
-              Upload
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => navigate("/dashboard")}
-              className="rounded-md bg-secondary"
-            >
-              <LayoutDashboard className="h-4 w-4 mr-2" />
-              Dashboard
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => navigate("/profile")}
-              className="rounded-md"
-            >
-              <User className="h-4 w-4 mr-2" />
-              Profile
-            </Button>
-          </div>
-        </div>
-      </nav>
+      <Navigation />
 
       {/* Main Content */}
-      <div className="pt-24 pb-12 px-6">
+      <div className="py-10 px-6">
         <div className="container mx-auto max-w-6xl">
-          <h2 className="text-3xl font-bold mb-2">Dashboard</h2>
-          <p className="text-muted-foreground mb-8">
-            View your upload history and access previous analysis results
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
+            <div>
+              <h2 className="text-3xl font-bold mb-1">Dashboard</h2>
+              <p className="text-muted-foreground">
+                View your upload history and access previous analysis results
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button onClick={() => navigate("/main")} className="rounded-sm">
+                <Upload className="h-4 w-4 mr-2" />
+                New Upload
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon" className="rounded-sm" aria-label="Dashboard options">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem onClick={fetchUploadHistory}>
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    Refresh History
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={uploadsHistory.length === 0}
+                    onClick={() => {
+                      if (selectedUploads.size === uploadsHistory.length) {
+                        setSelectedUploads(new Set());
+                      } else {
+                        setSelectedUploads(new Set(uploadsHistory.map((u) => u.upload_id)));
+                      }
+                    }}
+                  >
+                    <CheckSquare className="h-4 w-4 mr-2" />
+                    {selectedUploads.size === uploadsHistory.length && uploadsHistory.length > 0
+                      ? "Clear Selection"
+                      : "Select All"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={uploadsHistory.length === 0}
+                    onClick={async () => {
+                      const blob = await apiClient.downloadAllData();
+                      if (blob) {
+                        const url = window.URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `all_uploads_${new Date().toISOString().split("T")[0]}.csv`;
+                        document.body.appendChild(a);
+                        a.click();
+                        window.URL.revokeObjectURL(url);
+                        document.body.removeChild(a);
+                        toast.success("Exported all uploads as CSV");
+                      } else {
+                        toast.error("Failed to export CSV");
+                      }
+                    }}
+                  >
+                    <Download className="h-4 w-4 mr-2" />
+                    Export All (CSV)
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    disabled={uploadsHistory.length === 0}
+                    className="text-destructive focus:text-destructive"
+                    onClick={async () => {
+                      if (!confirm("Delete ALL uploads? This cannot be undone.")) return;
+                      const res = await apiClient.deleteAllData();
+                      if (res.error) {
+                        toast.error(res.error);
+                        return;
+                      }
+                      setUploadsHistory([]);
+                      setSelectedUploads(new Set());
+                      localStorage.removeItem("current_upload_id");
+                      toast.success("All uploads deleted");
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete All Uploads
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
 
           {/* Stats */}
           <div className="grid md:grid-cols-4 gap-6 mb-8">
@@ -221,7 +270,7 @@ const Dashboard = () => {
             </div>
             <div className="bg-card border border-border rounded-lg p-6">
               <p className="text-sm text-muted-foreground mb-1">Last Upload</p>
-              <p className="text-3xl font-bold text-sm">
+              <p className="text-lg font-bold mt-2">
                 {loading ? "..." : (uploadsHistory[0]?.upload_date_formatted || "No uploads")}
               </p>
             </div>
@@ -229,9 +278,19 @@ const Dashboard = () => {
 
           {/* Upload History */}
           <div className="bg-card border border-border rounded-lg p-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <h3 className="text-xl font-semibold">Upload History</h3>
-              {selectedUploads.size > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-56">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    placeholder="Search filename..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pl-8 h-8 text-xs"
+                  />
+                </div>
+                {selectedUploads.size > 0 && (
                 <div className="flex gap-2">
                   <Button
                     onClick={handleBulkDownload}
@@ -252,23 +311,24 @@ const Dashboard = () => {
                     Delete ({selectedUploads.size})
                   </Button>
                 </div>
-              )}
+                )}
+              </div>
             </div>
             {loading ? (
               <div className="text-center py-8 text-muted-foreground">
                 Loading upload history...
               </div>
-            ) : uploadsHistory.length === 0 ? (
+            ) : filteredUploads.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
-                No uploads yet. Upload your first file to get started!
+                {searchTerm ? "No uploads match your search." : "No uploads yet. Upload your first file to get started!"}
               </div>
             ) : (
               <>
                 <div className="space-y-4">
-                  {uploadsHistory.slice(0, visibleCount).map((upload) => (
+                  {filteredUploads.slice(0, visibleCount).map((upload) => (
                     <div
                       key={upload.id}
-                      className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-secondary/50 transition-colors"
+                      className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors"
                     >
                       <div className="flex items-center gap-4">
                         <input
@@ -290,9 +350,10 @@ const Dashboard = () => {
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
-                            variant="ghost"
-                            size="sm"
-                            className="rounded-md"
+                            variant="outline"
+                            size="icon"
+                            className="rounded-sm h-8 w-8"
+                            aria-label="Upload actions"
                           >
                             <MoreVertical className="h-4 w-4" />
                           </Button>
@@ -316,7 +377,7 @@ const Dashboard = () => {
                   ))}
                 </div>
 
-                {visibleCount < uploadsHistory.length && (
+                {visibleCount < filteredUploads.length && (
                   <div className="mt-6 text-center">
                     <Button
                       onClick={handleLoadMore}

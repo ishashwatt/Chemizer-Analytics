@@ -1,238 +1,135 @@
-# 🧪 CHEMIZER ANALYTICS
+# Chemizer Analytics
 
-**Professional Chemical Equipment Data Analysis Platform**
+**Chemical Equipment Telemetry, Statistical Auditing & Vector PDF Reporting Platform**
 
-A comprehensive web and desktop application for analyzing chemical equipment data from CSV/Excel files, generating detailed reports with visualizations, and managing analyzed data through a secure authentication system.
-
----
-
-**Heads Up! We're connecting to our live server (Render). Please allow an extra few seconds for the results to load.**
-
----
-## 📋 TABLE OF CONTENTS
-
-- [About](#about)
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [Project Structure](#project-structure)
-- [Setup Instructions](#setup-instructions)
-- [Quick Start](#quick-start)
-- [Architecture Overview](#architecture-overview)
+Chemizer Analytics is a full-stack web and desktop application for ingesting chemical plant equipment logs (CSV / Excel), computing parameter statistics and correlations, visualizing trends interactively, and exporting multi-chart vector PDF reports.
 
 ---
 
-## 🎯 ABOUT
+## Key Features
 
-**Chemizer Analytics** is a full-stack application designed for chemical data analysis. It provides:
+### Access & Security
+- **Instant Guest Mode**: Enter the workspace immediately (`POST /api/auth/guest/`) to upload files, inspect charts, and download PDF reports without registering.
+- **Email OTP Authentication**: Register and sign in with 6-digit OTP verification via Gmail SMTP (or automatic console/`dev_otp` fallback in local `DEBUG` mode).
+- **48-Hour Session Persistence**: Token-authenticated sessions across web and desktop clients.
+- **Account & Security Settings**: Profile editing, password updates (`POST /api/auth/change-password/`), CSV data export, and account deletion.
 
-- **Web Platform**: React + Vite frontend with responsive design for desktop and tablet users
-- **Desktop Application**: PyQt5 native application for Windows/Linux/Mac with 48-hour session persistence
-- **Backend API**: Django REST Framework with secure authentication and file processing
-- **Analysis Engine**: Advanced data analysis with multiple chart types and PDF report generation
+### Data Analysis & Visualization
+- **Pure-Python Analytics Engine** (`backend/accounts/analytics.py`): Parses `.csv` and `.xlsx` files using `csv`, `openpyxl`, and `statistics`—handles comma-formatted numbers, percentages (`%`), missing/null markers, and wide multi-column datasets.
+- **15-Unit Sample Equipment Dataset**: Built-in 1-click sample loader on the **Analyze** page (`Flowrate_L_min`, `Pressure_bar`, `Temperature_C`, `Power_kW`, `Efficiency_pct`).
+- **Interactive Charts (Recharts)**: Parameter trend line, unit comparison bar chart, and dual-parameter scatter correlation plot.
+- **Statistical & Quality Auditing**:
+  - Schema & missing-value audit strip (`int64`, `float64`, `object`)
+  - Quartile summary table (`Count`, `Mean`, `Std Dev`, `Min`, `Q1`, `Median`, `Q3`, `Max`)
+  - Pearson *r* correlation matrix
+  - Automatic `>2σ` outlier highlighting in the data preview table
 
-The application allows users to:
-1. Upload chemical equipment data (CSV or Excel files)
-2. Analyze the data with interactive visualizations
-3. Export results as CSV files or PDF reports
-4. Manage their account and data securely
-5. Access their data across web and desktop applications
+### Multi-Chart Vector PDF Reports
+- **ReportLab Vector Engine**: Generates crisp A4 PDF reports containing a summary table, Mean vs. Peak bar chart, **individual trend charts for every numeric parameter**, Pearson *r* correlation matrix, and sample data preview.
 
----
-
-## ✨ FEATURES
-
-### 🔐 Authentication & Security
-- **Email-based OTP (One-Time Password)** - Secure login without passwords
-- **Google OAuth 2.0** - Single sign-on for web users
-- **48-hour Session Persistence** - Stay logged in for 48 hours (web and desktop)
-- **Account Management** - User profiles, password management, data deletion
-- **Secure API** - Token-based authentication for all endpoints
-
-### 📊 Data Analysis
-- **File Upload Support** - CSV and Excel (.xlsx, .xls) file formats
-- **7 Chart Types** - Line, Bar, Area, Scatter, Pie, Histogram, Box Plot
-- **Statistical Analysis** - Mean, Median, Standard Deviation, Min, Max calculations
-- **Data Export** - Export analyzed data as CSV files
-- **Heatmap & Correlation Matrix** - For numeric data analysis
-- **Data Preview** - View first 100 rows with "Load More" functionality
-
-### 📄 Report Generation
-- **PDF Reports** - Professional PDF generation with all charts embedded
-- **Chart Export** - All visualization types converted to images in PDF
-- **Summary Statistics** - Statistical insights automatically calculated
-- **Bulk Export** - Download all reports at once
-
-### 💼 Bulk Operations
-- **Multi-file Selection** - Select multiple uploaded files
-- **Bulk Download** - Download multiple files in one operation
-- **Bulk Delete** - Remove multiple files simultaneously
-- **Batch Processing** - Process multiple files efficiently
-
-### 🎨 User Interface
-- **Responsive Design** - Works on desktop, tablet, mobile
-- **Professional Theme** - Clean, modern interface with consistent design
-- **Intuitive Navigation** - Easy-to-use dashboard and workflows
-- **Real-time Updates** - Instant feedback on operations
+### Dashboard & Bulk Operations
+- Search uploads by filename, view past analyses, download individual PDFs, or bulk-delete / export all uploads as CSV via the Dashboard 3-dots (`⋮`) menus.
 
 ---
 
-## 🛠️ TECHNOLOGY STACK
+## Technology Stack
 
-### **Backend**
-| Technology | Purpose |
-|------------|---------|
-| Django | Web framework & core backend |
-| Django REST Framework | RESTful API building |
-| django-allauth | User authentication & OAuth |
-| pandas | CSV/Excel file processing |
-| ReportLab | PDF generation with charts |
-| PostgreSQL/SQLite | Database |
-
-### **Web Frontend**
-| Technology | Purpose |
-|------------|---------|
-| React 18 | Component-based UI |
-| Vite | Build tool & dev server |
-| TypeScript | Type-safe development |
-| Tailwind CSS | Styling |
-| Recharts | Interactive charts |
-
-### **Desktop Application**
-| Technology | Purpose |
-|------------|---------|
-| PyQt5 | Native desktop UI |
-| requests | API communication |
-| python-dotenv | Configuration management |
+| Layer | Technologies |
+|-------|-------------|
+| **Web Frontend (`web/`)** | React 18, TypeScript, Vite, Tailwind CSS, Radix UI, Recharts |
+| **Backend API (`backend/`)** | Django 4.2, Django REST Framework, django-allauth, openpyxl, ReportLab, Gunicorn, WhiteNoise |
+| **Desktop App (`desktop-app/`)** | PyQt5, requests, python-dotenv |
+| **Database** | SQLite (`db.sqlite3` locally) / PostgreSQL (Supabase via `DATABASE_URL` in production) |
 
 ---
 
-## 📁 PROJECT STRUCTURE
+## Project Structure
 
-```
-chemizer-analytics/
-├── README.md                    # Project overview (this file)
-├── SETUP.md                     # Complete setup guide ⭐ START HERE
-├── backend/                     # Django backend
-│   ├── manage.py              # Django management tool
-│   ├── requirements.txt        # Python dependencies
-│   ├── db.sqlite3             # Database (auto-created by migrations)
-│   └── .env                   # Environment variables (you create this)
-├── web/                        # React + Vite frontend
-│   ├── package.json           # Node dependencies
-│   └── .env                   # Environment variables (you create this)
-├── desktop-app/               # PyQt5 desktop application
-│   ├── main.py               # Entry point
-│   ├── requirements.txt        # Python dependencies
-│   └── .env                   # Environment variables (you create this)
-└── pyrightconfig.json          # Type checking configuration
+```text
+Chemizer-Analytics/
+├── README.md
+├── SETUP.md
+├── backend/
+│   ├── accounts/
+│   │   ├── analytics.py          # Pure-Python parser, stats & ReportLab vector PDF engine
+│   │   ├── models.py             # EmailOTP, Profile, Upload models
+│   │   ├── serializers.py
+│   │   ├── urls.py
+│   │   └── views.py              # Auth, Guest, Upload, PDF, Profile & Health endpoints
+│   ├── chemizer/
+│   │   ├── settings.py           # Env-driven Django + CORS + DB + SMTP config
+│   │   └── urls.py               # Includes /api/health/ for uptime monitoring
+│   ├── .env.example
+│   ├── manage.py
+│   └── requirements.txt
+├── web/
+│   ├── src/
+│   │   ├── components/           # Navigation, MolecularCanvas, OTPVerification, UI primitives
+│   │   ├── contexts/             # AuthContext (48-hour session management)
+│   │   ├── lib/api.ts            # Typed REST API client
+│   │   └── pages/                # Home, Login, Signup, Main (Upload), Results, Dashboard, Profile
+│   ├── .env.example
+│   ├── package.json
+│   ├── vercel.json
+│   └── vite.config.ts
+└── desktop-app/
+    ├── api/django_client.py
+    ├── ui/
+    ├── config.py
+    ├── main.py
+    └── requirements.txt
 ```
 
 ---
 
-## 🚀 SETUP INSTRUCTIONS
+## Local Quick Start
 
-### **⭐ FOR COMPLETE SETUP, READ: [SETUP.md](./SETUP.md)**
-
-The setup guide includes:
-- **Manual step-by-step commands** for Windows, Mac, and Linux
-- **Database setup explanation** (how db.sqlite3 is created)
-- **Environment file templates** and examples
-- **Google OAuth credential configuration**
-- **Troubleshooting solutions**
-
-**Quick Summary:**
-1. Clone the repository
-2. Follow [SETUP.md](./SETUP.md) for detailed manual instructions
-3. Install dependencies for each component
-4. Create `.env` files in `backend/`, `web/`, `desktop-app/`
-5. Run Django migrations (creates database automatically)
-6. Start all services manually in separate terminals
-
----
-
-## 🏃 QUICK START - MANUAL COMMANDS
-
-### **Open 3 Separate Terminal Windows**
-
-**Terminal 1 - Backend Server:**
+### 1. Backend (Django)
 ```bash
 cd backend
-python manage.py runserver 0.0.0.0:8000
+python -m venv ../.venv
+../.venv/Scripts/python.exe -m pip install -r requirements.txt   # Linux/macOS: ../.venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env                                            # Set DEBUG=True and SECRET_KEY for local dev
+../.venv/Scripts/python.exe manage.py migrate
+../.venv/Scripts/python.exe manage.py runserver 127.0.0.1:8001
 ```
 
-**Terminal 2 - Web Frontend:**
+### 2. Web Frontend (React + Vite)
 ```bash
 cd web
-npm run dev
+npm install
+cp .env.example .env                                            # Set VITE_API_BASE_URL=http://127.0.0.1:8001/api
+npm run dev                                                     # Runs on http://localhost:5000
 ```
 
-**Terminal 3 - Desktop Application:**
+### 3. Desktop App (PyQt5)
 ```bash
 cd desktop-app
+pip install -r requirements.txt
+# Create .env with API_BASE_URL=http://127.0.0.1:8001/api
 python main.py
 ```
 
 ---
 
-## 🏗️ ARCHITECTURE OVERVIEW
+## Production Deployment (Vercel + Render + Supabase + UptimeRobot)
 
-### **System Architecture**
-
-```
-┌─────────────────────────────────────────────────────┐
-│            FRONTEND LAYER                           │
-│  ┌──────────────────┐        ┌──────────────────┐   │
-│  │  Web App (React) │        │ Desktop (PyQt5)  │   │
-│  │   Port: 5000     │        │  Native App      │   │
-│  └────────┬─────────┘        └────────┬─────────┘   │
-└───────────┼─────────────────────────────┼────────────┘
-            │                             │
-            │         HTTP/REST          │
-            └─────────────┬───────────────┘
-                          │
-┌─────────────────────────┴─────────────────────────┐
-│          BACKEND LAYER (Django)                   │
-│  ┌──────────────────────────────────────────┐     │
-│  │   REST API Endpoints                     │     │
-│  │   - Authentication (OTP, OAuth, Login)   │     │
-│  │   - File Upload & Processing             │     │
-│  │   - Analysis & Visualization             │     │
-│  │   - PDF Report Generation                │     │
-│  │   - User Management                      │     │
-│  └────────────────┬─────────────────────────┘     │
-│                   │                               │
-│  ┌────────────────▼─────────────────────────┐     │
-│  │   Database (SQLite: db.sqlite3)          │     │
-│  │   - Users & Authentication               │     │
-│  │   - Upload History & Metadata            │     │
-│  │   - Session Data (48-hour persistence)   │     │
-│  └──────────────────────────────────────────┘     │
-└──────────────────────────────────────────────────┘
-```
-
-### **Data Flow**
-
-```
-User Upload → Backend Processing → Chart Generation → 
-PDF Creation → Storage → Download to User
-```
+1. **Database (Supabase)**: Create a PostgreSQL project and copy the **Session pooler** URI (`?sslmode=require`).
+2. **Backend (Render)**:
+   - Root Directory: `backend`
+   - Build Command: `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`
+   - Start Command: `gunicorn chemizer.wsgi:application`
+   - Env Vars: `DEBUG=False`, `SECRET_KEY`, `ALLOWED_HOSTS`, `DATABASE_URL`, `CORS_ALLOWED_ORIGINS`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` (see `backend/.env.example`).
+3. **Frontend (Vercel)**:
+   - Root Directory: `web`
+   - Env Vars: `VITE_API_BASE_URL=https://<your-render-backend>.onrender.com/api` (see `web/.env.example`).
+4. **Keep-Alive (UptimeRobot)**:
+   - Monitor `https://<your-render-backend>.onrender.com/api/health/` every 5 minutes.
 
 ---
 
-## 🔗 Important Links
+## Links & License
 
-- **Setup Guide**: [SETUP.md](./SETUP.md) - Complete manual setup instructions
-- **GitHub**: [Repository](https://github.com/ishashwatthakur/Chemizer-Analytics)
-- **Issues**: Report bugs or request features
-
----
-
-## 📝 LICENSE
-
-This project is open source and available under the MIT License.
-
----
-
-**Made with Love for Chemical Data Analysis**
-
-**Chemizer Analytics ** 
+- **Repository**: [ishashwatt/Chemizer-Analytics](https://github.com/ishashwatt/Chemizer-Analytics)
+- **Detailed Setup**: [SETUP.md](./SETUP.md)
+- **License**: MIT

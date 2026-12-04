@@ -7,6 +7,7 @@ from accounts import views as accounts_views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/health/', accounts_views.health_check, name='health-check'),
     path('api/auth/', include('accounts.urls')),      
     path('api/reports/download/<str:upload_id>/', accounts_views.download_pdf_report, name='download-report'),
     path('api/reports/download-all/', accounts_views.download_all_data, name='download-all-data'),

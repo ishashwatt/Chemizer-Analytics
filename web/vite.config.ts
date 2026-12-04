@@ -14,14 +14,16 @@ export default defineConfig(({ mode }) => {
       host: "0.0.0.0",
       port: 5000,
       strictPort: true,
-      hmr: {
-        clientPort: 443,
-      },
+      ...(process.env.REPL_ID && {
+        hmr: {
+          clientPort: 443,
+        },
+      }),
       // Proxy only in development
       ...(isDev && {
         proxy: {
           '/api': {
-            target: process.env.VITE_API_URL || 'http://localhost:8000',
+            target: process.env.VITE_API_URL || 'http://127.0.0.1:8001',
             changeOrigin: true,
           },
         },

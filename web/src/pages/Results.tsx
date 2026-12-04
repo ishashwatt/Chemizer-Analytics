@@ -1,451 +1,537 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Download, User, LayoutDashboard, Upload, ChevronDown } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ScatterChart, Scatter, ComposedChart } from "recharts";
+import { Navigation } from "@/components/Navigation";
+import { Download, Upload, ArrowLeft, FileSpreadsheet, ChevronDown } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  ScatterChart,
+  Scatter,
+} from "recharts";
 import { toast } from "sonner";
 import { apiClient } from "@/lib/api";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+
+interface ColumnStats {
+  count?: number;
+  mean?: number | null;
+  std?: number | null;
+  min?: number | null;
+  "25%"?: number | null;
+  "50%"?: number | null;
+  "75%"?: number | null;
+  max?: number | null;
+}
+
+type DataRow = Record<string, string | number | null | undefined>;
+
+interface UploadDetail {
+  upload_id: string;
+  filename: string;
+  rows: number;
+  columns: number;
+  column_names: string[];
+  data_types: Record<string, string>;
+  missing_values: Record<string, number>;
+  summary_stats: Record<string, ColumnStats>;
+  data_preview: DataRow[];
+  upload_date_formatted?: string;
+}
 
 const Results = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
-  const [uploadData, setUploadData] = useState<any>(null);
-  const [dataPreview, setDataPreview] = useState<any[]>([]);
+  const [uploadData, setUploadData] = useState<UploadDetail | null>(null);
+  const [selectedParam, setSelectedParam] = useState<string>("");
   const [showAllRows, setShowAllRows] = useState(false);
 
+  const fetchUploadDetails = useCallback(
+    async (uploadId: string) => {
+      setLoading(true);
+      try {
+        const result = await apiClient.getUploadDetail(uploadId);
+        if (result.error) {
+          toast.error(result.error);
+          navigate("/dashboard");
+          return;
+        }
+        if (result.data) {
+          const detail = result.data as UploadDetail;
+          setUploadData(detail);
+          localStorage.setItem("current_upload_id", uploadId);
+          const numericCols = Object.keys(detail.summary_stats || {});
+          if (numericCols.length > 0) {
+            setSelectedParam(numericCols[0]);
+          }
+        }
+      } catch (error) {
+        console.error("Failed to fetch upload details:", error);
+        toast.error("Failed to load analysis results");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [navigate]
+  );
+
   useEffect(() => {
-    const uploadId = localStorage.getItem('current_upload_id');
+    const queryId = searchParams.get("upload_id");
+    const uploadId = queryId || localStorage.getItem("current_upload_id");
     if (!uploadId) {
-      toast.error('No upload data found');
-      navigate('/dashboard');
+      toast.error("No upload selected");
+      navigate("/dashboard");
       return;
     }
     fetchUploadDetails(uploadId);
-  }, []);
-
-  const fetchUploadDetails = async (uploadId: string) => {
-    setLoading(true);
-    try {
-      const result = await apiClient.getUploadDetail(uploadId);
-      
-      if (result.error) {
-        toast.error(result.error);
-        navigate('/dashboard');
-        return;
-      }
-
-      if (result.data) {
-        setUploadData(result.data);
-        setDataPreview((result.data as any).data_preview || []);
-      }
-    } catch (error) {
-      console.error('Failed to fetch upload details:', error);
-      toast.error('Failed to load analysis results');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [searchParams, navigate, fetchUploadDetails]);
 
   const handleDownloadPDF = async () => {
-    const uploadId = localStorage.getItem('current_upload_id');
-    if (!uploadId) {
-      toast.error('No upload ID found');
-      return;
-    }
-
+    if (!uploadData) return;
     try {
-      const blob = await apiClient.downloadPDFReport(uploadId);
+      const blob = await apiClient.downloadPDFReport(uploadData.upload_id);
       if (blob) {
         const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
+        const a = document.createElement("a");
         a.href = url;
-        a.download = `analysis_report_${uploadId}.pdf`;
+        a.download = `analysis_report_${uploadData.upload_id}.pdf`;
         document.body.appendChild(a);
         a.click();
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
-        toast.success('PDF downloaded successfully');
+        toast.success("PDF report downloaded");
       } else {
-        toast.error('Failed to download PDF');
+        toast.error("Failed to download PDF");
       }
-    } catch (error) {
-      console.error('Download error:', error);
-      toast.error('Failed to download PDF report');
+    } catch {
+      toast.error("Failed to download PDF report");
     }
+  };
+
+  const handleExportSummaryCSV = () => {
+    if (!uploadData) return;
+    const rows = ["Parameter,Count,Mean,StdDev,Min,Q1,Median,Q3,Max"];
+    for (const col of Object.keys(uploadData.summary_stats || {})) {
+      const st = uploadData.summary_stats[col] || {};
+      rows.push(
+        [
+          `"${col.replace(/"/g, '""')}"`,
+          st.count ?? "",
+          st.mean ?? "",
+          st.std ?? "",
+          st.min ?? "",
+          st["25%"] ?? "",
+          st["50%"] ?? "",
+          st["75%"] ?? "",
+          st.max ?? "",
+        ].join(",")
+      );
+    }
+    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `summary_${uploadData.filename.replace(/\.[^.]+$/, "")}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    toast.success("Summary CSV exported");
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-xl text-muted-foreground">Loading analysis results...</p>
+      <div className="min-h-screen bg-background">
+        <Navigation />
+        <div className="container mx-auto px-6 py-24 text-center text-muted-foreground">
+          Loading analysis results...
         </div>
       </div>
     );
   }
 
-  const summaryStats = uploadData?.summary_stats || {};
-  const columns = uploadData?.column_names || [];
-  const numericColumns = (summaryStats && typeof summaryStats === 'object' && !Array.isArray(summaryStats)) 
-    ? Object.keys(summaryStats) 
-    : [];
+  if (!uploadData) return null;
 
-  const generateSummary = () => {
-    if (!uploadData) return '';
-    const totalRows = uploadData.rows || 0;
-    const totalColumns = uploadData.columns || 0;
-    const numericCols = numericColumns.length;
-    
-    return `This analysis includes ${totalRows.toLocaleString()} rows of equipment data across ${totalColumns} columns, with ${numericCols} numeric parameters. The data has been processed to extract key insights about equipment performance metrics, including statistical distributions and correlations between parameters.`;
+  const summaryStats = uploadData.summary_stats || {};
+  const columns = uploadData.column_names || [];
+  const numericColumns = Object.keys(summaryStats);
+  const dataPreview = uploadData.data_preview || [];
+  const activeParam = selectedParam || numericColumns[0] || "";
+  const secondParam = numericColumns[1] || "";
+
+  const totalCells = Math.max(uploadData.rows * uploadData.columns, 1);
+  const totalMissing = Object.values(uploadData.missing_values || {}).reduce((a, b) => a + b, 0);
+  const completeness = (((totalCells - totalMissing) / totalCells) * 100).toFixed(1);
+
+  const seriesData = dataPreview.slice(0, 30).map((row, idx) => ({
+    sample: row[columns[0]] ? String(row[columns[0]]).slice(0, 10) : `#${idx + 1}`,
+    value: Number(row[activeParam]) || 0,
+    secondValue: secondParam ? Number(row[secondParam]) || 0 : 0,
+  }));
+
+  const visibleRows = showAllRows ? dataPreview : dataPreview.slice(0, 15);
+
+  const fmt = (n?: number | null) =>
+    n === null || n === undefined || Number.isNaN(n) ? "—" : Number(n).toFixed(2);
+
+  const isOutlier = (col: string, val: unknown): boolean => {
+    const st = summaryStats[col];
+    if (!st || st.mean == null || !st.std || st.std === 0) return false;
+    const num = Number(val);
+    if (Number.isNaN(num)) return false;
+    return Math.abs(num - st.mean) > 2 * st.std;
   };
 
-  const getNumericColumnData = (columnName: string) => {
-    return dataPreview.slice(0, 20).map((row: any, idx: number) => ({
-      name: `${idx + 1}`,
-      value: parseFloat(row[columnName]) || 0
-    }));
+  const corrCols = numericColumns.slice(0, 5);
+  const pearson = (a: string, b: string): number => {
+    if (a === b) return 1;
+    const pairs: Array<[number, number]> = [];
+    for (const row of dataPreview) {
+      const x = Number(row[a]);
+      const y = Number(row[b]);
+      if (!Number.isNaN(x) && !Number.isNaN(y)) pairs.push([x, y]);
+    }
+    if (pairs.length < 2) return 0;
+    const mx = pairs.reduce((s, p) => s + p[0], 0) / pairs.length;
+    const my = pairs.reduce((s, p) => s + p[1], 0) / pairs.length;
+    let num = 0;
+    let dx2 = 0;
+    let dy2 = 0;
+    for (const [x, y] of pairs) {
+      const dx = x - mx;
+      const dy = y - my;
+      num += dx * dy;
+      dx2 += dx * dx;
+      dy2 += dy * dy;
+    }
+    const denom = Math.sqrt(dx2 * dy2);
+    return denom === 0 ? 0 : num / denom;
   };
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-background/80 blur-backdrop border-b border-border">
-        <div className="container mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <Button
-              variant="ghost"
-              onClick={() => navigate("/main")}
-              className="rounded-md"
-            >
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back
-            </Button>
-            <h1 className="text-xl font-bold">Chemizer Analytics</h1>
-          </div>
-          <div className="flex items-center gap-4">
-            <Button
-              variant="ghost"
-              onClick={() => navigate("/main")}
-              className="rounded-md"
-            >
-              <Upload className="h-4 w-4 mr-2" />
-              Upload
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => navigate("/dashboard")}
-              className="rounded-md"
-            >
-              <LayoutDashboard className="h-4 w-4 mr-2" />
-              Dashboard
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => navigate("/profile")}
-              className="rounded-md"
-            >
-              <User className="h-4 w-4 mr-2" />
-              Profile
-            </Button>
-          </div>
-        </div>
-      </nav>
+      <Navigation />
 
-      {/* Main Content */}
-      <div className="pt-24 pb-12 px-6">
-        <div className="container mx-auto max-w-7xl">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-8">
-            <div>
-              <h2 className="text-3xl font-bold mb-2">Analysis Results</h2>
-              <p className="text-muted-foreground">
-                Equipment data analysis and visualization
-              </p>
-            </div>
+      <main className="container mx-auto max-w-6xl px-6 py-8 space-y-8">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
             <Button
-              onClick={handleDownloadPDF}
-              className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md"
+              variant="ghost"
+              size="sm"
+              className="mb-2 -ml-2 text-muted-foreground"
+              onClick={() => navigate("/dashboard")}
             >
+              <ArrowLeft className="h-4 w-4 mr-1.5" />
+              Back to Dashboard
+            </Button>
+            <div className="flex items-center gap-2.5">
+              <FileSpreadsheet className="h-6 w-6 text-primary" />
+              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">
+                {uploadData.filename}
+              </h1>
+            </div>
+            <p className="text-sm text-muted-foreground mt-1">
+              {uploadData.upload_date_formatted ? `Uploaded ${uploadData.upload_date_formatted} · ` : ""}
+              ID: <span className="font-mono">{uploadData.upload_id.slice(0, 8)}</span>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            <Button variant="outline" onClick={() => navigate("/main")}>
+              <Upload className="h-4 w-4 mr-2" />
+              New Upload
+            </Button>
+            {numericColumns.length > 0 && (
+              <Button variant="outline" onClick={handleExportSummaryCSV}>
+                <Download className="h-4 w-4 mr-2" />
+                Export Stats CSV
+              </Button>
+            )}
+            <Button onClick={handleDownloadPDF}>
               <Download className="h-4 w-4 mr-2" />
               Download PDF Report
             </Button>
           </div>
+        </div>
 
-          {/* Summary Section */}
-          <div className="bg-card border border-border rounded-lg p-6 mb-8">
-            <h3 className="text-xl font-semibold mb-4">Summary</h3>
-            <p className="text-muted-foreground leading-relaxed">
-              {generateSummary()}
-            </p>
+        {/* 60-30-10 KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="rounded-sm border border-border bg-card p-5">
+            <p className="font-mono text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Rows</p>
+            <p className="font-mono text-2xl font-bold mt-1 text-foreground">{uploadData.rows.toLocaleString()}</p>
           </div>
-
-          {/* Statistics */}
-          <div className="grid md:grid-cols-4 gap-6 mb-8">
-            <div className="bg-card border border-border rounded-lg p-6">
-              <p className="text-sm text-muted-foreground mb-1">Total Rows</p>
-              <p className="text-3xl font-bold">{uploadData?.rows || 0}</p>
-            </div>
-            <div className="bg-card border border-border rounded-lg p-6">
-              <p className="text-sm text-muted-foreground mb-1">Total Columns</p>
-              <p className="text-3xl font-bold">{uploadData?.columns || 0}</p>
-            </div>
-            <div className="bg-card border border-border rounded-lg p-6">
-              <p className="text-sm text-muted-foreground mb-1">Numeric Columns</p>
-              <p className="text-3xl font-bold">{numericColumns.length}</p>
-            </div>
-            <div className="bg-card border border-border rounded-lg p-6">
-              <p className="text-sm text-muted-foreground mb-1">File Size</p>
-              <p className="text-3xl font-bold">{((uploadData?.file_size || 0) / 1024).toFixed(1)} KB</p>
-            </div>
+          <div className="rounded-sm border border-border bg-card p-5">
+            <p className="font-mono text-xs font-medium uppercase tracking-wider text-muted-foreground">Columns</p>
+            <p className="font-mono text-2xl font-bold mt-1 text-foreground">{uploadData.columns}</p>
           </div>
-
-          {/* Highlighted Points */}
-          <div className="bg-secondary/30 border border-border rounded-lg p-6 mb-8">
-            <h3 className="text-xl font-semibold mb-4">Highlighted Insights</h3>
-            <ul className="space-y-2 text-sm">
-              <li className="flex items-start gap-3">
-                <span className="text-accent font-bold">•</span>
-                <span>Dataset contains {dataPreview.length} records available for detailed analysis</span>
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="text-accent font-bold">•</span>
-                <span>{numericColumns.length} numeric columns identified for statistical analysis</span>
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="text-accent font-bold">•</span>
-                <span>File size: {((uploadData?.file_size || 0) / 1024).toFixed(2)} KB</span>
-              </li>
-            </ul>
+          <div className="rounded-sm border border-border bg-card p-5">
+            <p className="font-mono text-xs font-medium uppercase tracking-wider text-muted-foreground">Numeric Params</p>
+            <p className="font-mono text-2xl font-bold mt-1 text-foreground">{numericColumns.length}</p>
           </div>
-
-          {/* Data Preview */}
-          {dataPreview.length > 0 && (
-            <div className="bg-card border border-border rounded-lg p-6 mb-8">
-              <h3 className="text-xl font-semibold mb-4">Data Preview</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border">
-                      {columns.map((col: string) => (
-                        <th key={col} className="text-left p-2 font-medium">{col}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dataPreview.slice(0, showAllRows ? dataPreview.length : 20).map((row: any, idx: number) => (
-                      <tr key={idx} className="border-b border-border hover:bg-secondary/50">
-                        {columns.map((col: string) => (
-                          <td key={col} className="p-2">{String(row[col] || 'N/A')}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {dataPreview.length > 20 && (
-                <div className="mt-4 text-center">
-                  <Button
-                    onClick={() => setShowAllRows(!showAllRows)}
-                    variant="outline"
-                    className="rounded-md"
-                  >
-                    {showAllRows ? 'Show Less' : `Load More (${dataPreview.length - 20} more rows)`}
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Graphs Section */}
-          {numericColumns.length > 0 && (
-            <div className="space-y-8 mb-8">
-              <h3 className="text-xl font-semibold mt-8">Graphs</h3>
-              {numericColumns.slice(0, 3).map((col, idx) => (
-                <Collapsible key={col} defaultOpen={idx === 0}>
-                  <CollapsibleTrigger className="flex items-center gap-2 w-full p-4 bg-card border border-border rounded-lg hover:bg-secondary/50">
-                    <ChevronDown className="h-4 w-4" />
-                    <span className="font-semibold">{col} - Line Chart</span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="bg-card border border-t-0 border-border rounded-b-lg p-6">
-                    <ResponsiveContainer width="100%" height={300}>
-                      <LineChart data={getNumericColumnData(col)}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                        <XAxis dataKey="name" stroke="hsl(var(--foreground))" />
-                        <YAxis stroke="hsl(var(--foreground))" />
-                        <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "0.5rem" }} />
-                        <Legend />
-                        <Line type="monotone" dataKey="value" stroke="hsl(var(--accent))" name={col} />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </CollapsibleContent>
-                </Collapsible>
-              ))}
-            </div>
-          )}
-
-          {/* Charts Section */}
-          {numericColumns.length > 0 && (
-            <div className="space-y-8 mb-8">
-              <h3 className="text-xl font-semibold mt-8">Charts</h3>
-              
-              {/* Bar Chart */}
-              <Collapsible defaultOpen={true}>
-                <CollapsibleTrigger className="flex items-center gap-2 w-full p-4 bg-card border border-border rounded-lg hover:bg-secondary/50">
-                  <ChevronDown className="h-4 w-4" />
-                  <span className="font-semibold">Bar Chart - {numericColumns[0]}</span>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="bg-card border border-t-0 border-border rounded-b-lg p-6">
-                  <ResponsiveContainer width="100%" height={300}>
-                    <BarChart data={getNumericColumnData(numericColumns[0])}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                      <XAxis dataKey="name" stroke="hsl(var(--foreground))" />
-                      <YAxis stroke="hsl(var(--foreground))" />
-                      <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "0.5rem" }} />
-                      <Legend />
-                      <Bar dataKey="value" fill="hsl(var(--accent))" name={numericColumns[0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </CollapsibleContent>
-              </Collapsible>
-
-              {/* Pie Chart */}
-              {numericColumns.length > 1 && (
-                <Collapsible>
-                  <CollapsibleTrigger className="flex items-center gap-2 w-full p-4 bg-card border border-border rounded-lg hover:bg-secondary/50">
-                    <ChevronDown className="h-4 w-4" />
-                    <span className="font-semibold">Pie Chart - {numericColumns[1]}</span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="bg-card border border-t-0 border-border rounded-b-lg p-6">
-                    <ResponsiveContainer width="100%" height={300}>
-                      <PieChart>
-                        <Pie data={getNumericColumnData(numericColumns[1])} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} fill="hsl(var(--accent))">
-                          {getNumericColumnData(numericColumns[1]).map((entry: any, index: number) => (
-                            <Cell key={`cell-${index}`} fill={`hsl(${index * 60}, 70%, 50%)`} />
-                          ))}
-                        </Pie>
-                        <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "0.5rem" }} />
-                        <Legend />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
-
-              {/* Histogram */}
-              {numericColumns.length > 2 && (
-                <Collapsible>
-                  <CollapsibleTrigger className="flex items-center gap-2 w-full p-4 bg-card border border-border rounded-lg hover:bg-secondary/50">
-                    <ChevronDown className="h-4 w-4" />
-                    <span className="font-semibold">Histogram - {numericColumns[2]}</span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="bg-card border border-t-0 border-border rounded-b-lg p-6">
-                    <ResponsiveContainer width="100%" height={300}>
-                      <ComposedChart data={getNumericColumnData(numericColumns[2])}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                        <XAxis dataKey="name" stroke="hsl(var(--foreground))" />
-                        <YAxis stroke="hsl(var(--foreground))" />
-                        <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "0.5rem" }} />
-                        <Legend />
-                        <Bar dataKey="value" fill="hsl(var(--accent))" name={numericColumns[2]} />
-                      </ComposedChart>
-                    </ResponsiveContainer>
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
-
-              {/* Scatter Plot */}
-              {numericColumns.length > 0 && (
-                <Collapsible>
-                  <CollapsibleTrigger className="flex items-center gap-2 w-full p-4 bg-card border border-border rounded-lg hover:bg-secondary/50">
-                    <ChevronDown className="h-4 w-4" />
-                    <span className="font-semibold">Scatter Plot - Data Distribution</span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="bg-card border border-t-0 border-border rounded-b-lg p-6">
-                    <ResponsiveContainer width="100%" height={300}>
-                      <ScatterChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                        <XAxis dataKey="name" name="Index" stroke="hsl(var(--foreground))" />
-                        <YAxis dataKey="value" name={numericColumns[0]} stroke="hsl(var(--foreground))" />
-                        <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "0.5rem" }} />
-                        <Legend />
-                        <Scatter name={numericColumns[0]} data={getNumericColumnData(numericColumns[0])} fill="hsl(var(--accent))" />
-                      </ScatterChart>
-                    </ResponsiveContainer>
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
-
-              {/* Combined Chart (Line + Bar) */}
-              {numericColumns.length > 1 && (
-                <Collapsible>
-                  <CollapsibleTrigger className="flex items-center gap-2 w-full p-4 bg-card border border-border rounded-lg hover:bg-secondary/50">
-                    <ChevronDown className="h-4 w-4" />
-                    <span className="font-semibold">Combined Chart - Multiple Parameters</span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="bg-card border border-t-0 border-border rounded-b-lg p-6">
-                    <ResponsiveContainer width="100%" height={300}>
-                      <ComposedChart data={getNumericColumnData(numericColumns[0])}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                        <XAxis dataKey="name" stroke="hsl(var(--foreground))" />
-                        <YAxis stroke="hsl(var(--foreground))" />
-                        <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: "0.5rem" }} />
-                        <Legend />
-                        <Bar dataKey="value" fill="hsl(var(--accent))" name={numericColumns[0]} />
-                        <Line type="monotone" dataKey="value" stroke="hsl(var(--primary))" name={numericColumns[1] || 'Value'} />
-                      </ComposedChart>
-                    </ResponsiveContainer>
-                  </CollapsibleContent>
-                </Collapsible>
-              )}
-            </div>
-          )}
-
-          {/* Calculations Section */}
-          <div className="bg-card border border-border rounded-lg p-6 mb-8">
-            <h3 className="text-xl font-semibold mb-4">Calculations & Statistics</h3>
-            <div className="space-y-6">
-              {numericColumns.map((col) => (
-                <Collapsible key={col}>
-                  <CollapsibleTrigger className="flex items-center gap-2 w-full p-3 bg-secondary/30 rounded-lg hover:bg-secondary/50">
-                    <ChevronDown className="h-4 w-4" />
-                    <span className="font-semibold">{col}</span>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="p-4 bg-secondary/10 rounded-b-lg">
-                    <div className="grid md:grid-cols-2 gap-4 text-sm">
-                      {summaryStats[col] && (
-                        <>
-                          <div><strong>Mean:</strong> {(summaryStats[col].mean || 0).toFixed(2)}</div>
-                          <div><strong>Median:</strong> {(summaryStats[col].median || 0).toFixed(2)}</div>
-                          <div><strong>Std Dev:</strong> {(summaryStats[col].std || 0).toFixed(2)}</div>
-                          <div><strong>Min:</strong> {(summaryStats[col].min || 0).toFixed(2)}</div>
-                          <div><strong>Max:</strong> {(summaryStats[col].max || 0).toFixed(2)}</div>
-                          <div><strong>Count:</strong> {summaryStats[col].count || 0}</div>
-                        </>
-                      )}
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              ))}
-            </div>
-          </div>
-
-          {/* Column Info */}
-          <div className="bg-card border border-border rounded-lg p-6">
-            <h3 className="text-xl font-semibold mb-4">Column Information</h3>
-            <div className="space-y-2">
-              {columns.map((col: string) => (
-                <div key={col} className="flex justify-between items-center p-2 border-b border-border last:border-0">
-                  <span className="font-medium">{col}</span>
-                  <span className="text-muted-foreground text-sm">
-                    {uploadData?.data_types?.[col] || 'Unknown'} • Missing: {uploadData?.missing_values?.[col] || 0}
-                  </span>
-                </div>
-              ))}
-            </div>
+          <div className="rounded-sm bg-secondary text-secondary-foreground p-5 border border-white/10">
+            <p className="font-mono text-xs font-medium uppercase tracking-wider text-neutral-400">Completeness</p>
+            <p className="font-mono text-2xl font-bold mt-1 text-primary">{completeness}%</p>
           </div>
         </div>
-      </div>
+
+        {/* Schema & Missingness Audit Strip */}
+        <section className="rounded-sm border border-border bg-card p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              Schema &amp; Data Quality Audit
+            </h2>
+            <span className="font-mono text-xs text-muted-foreground">
+              {totalMissing} missing cells total
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {columns.map((col) => {
+              const dtype = uploadData.data_types?.[col] || "object";
+              const miss = uploadData.missing_values?.[col] || 0;
+              return (
+                <div
+                  key={col}
+                  className="inline-flex items-center gap-2 rounded-sm border border-border bg-background px-2.5 py-1.5 font-mono text-xs"
+                >
+                  <span className="font-medium text-foreground">{col}</span>
+                  <span className="text-[10px] uppercase px-1.5 py-0.5 rounded-sm bg-muted text-muted-foreground">
+                    {dtype}
+                  </span>
+                  {miss > 0 && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-sm bg-primary/15 text-primary font-semibold">
+                      {miss} NA
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {numericColumns.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <h2 className="text-xl font-semibold text-foreground">Parameter Visualizations</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {numericColumns.map((col) => (
+                  <Button
+                    key={col}
+                    size="sm"
+                    variant={activeParam === col ? "default" : "outline"}
+                    onClick={() => setSelectedParam(col)}
+                  >
+                    {col}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid lg:grid-cols-2 gap-6">
+              <div className="rounded-xl border border-border bg-card p-5">
+                <h3 className="text-sm font-semibold mb-4 text-foreground">{activeParam} — Sample Trend</h3>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={seriesData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                      <XAxis dataKey="sample" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Line
+                        type="monotone"
+                        dataKey="value"
+                        name={activeParam}
+                        stroke="#E84A27"
+                        strokeWidth={2}
+                        dot={{ r: 3, fill: "#111315" }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-card p-5">
+                <h3 className="text-sm font-semibold mb-4 text-foreground">{activeParam} — Unit Comparison</h3>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={seriesData.slice(0, 15)}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                      <XAxis dataKey="sample" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Bar dataKey="value" name={activeParam} fill="#111315" radius={[2, 2, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            {secondParam && (
+              <div className="rounded-xl border border-border bg-card p-5">
+                <h3 className="text-sm font-semibold mb-4 text-foreground">
+                  Correlation Scatter: {activeParam} vs {secondParam}
+                </h3>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ScatterChart>
+                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                      <XAxis type="number" dataKey="value" name={activeParam} tick={{ fontSize: 11 }} />
+                      <YAxis type="number" dataKey="secondValue" name={secondParam} tick={{ fontSize: 11 }} />
+                      <Tooltip cursor={{ strokeDasharray: "3 3" }} />
+                      <Scatter name="Samples" data={seriesData} fill="#E84A27" />
+                    </ScatterChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {corrCols.length >= 2 && (
+          <section className="rounded-sm border border-border bg-card overflow-hidden">
+            <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+              <h2 className="text-base font-semibold text-foreground">Parameter Correlation Matrix (Pearson r)</h2>
+              <span className="font-mono text-[11px] text-muted-foreground">TOP {corrCols.length} NUMERIC PARAMS</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs font-mono">
+                <thead className="bg-muted/50 text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-2.5 text-left">Parameter</th>
+                    {corrCols.map((c) => (
+                      <th key={c} className="px-4 py-2.5 text-right">{c}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {corrCols.map((rCol) => (
+                    <tr key={rCol}>
+                      <td className="px-4 py-2.5 font-semibold text-foreground">{rCol}</td>
+                      {corrCols.map((cCol) => {
+                        const rVal = pearson(rCol, cCol);
+                        const strong = rCol !== cCol && Math.abs(rVal) >= 0.7;
+                        return (
+                          <td
+                            key={cCol}
+                            className={`px-4 py-2.5 text-right ${
+                              rCol === cCol
+                                ? "text-muted-foreground"
+                                : strong
+                                ? "text-primary font-semibold bg-primary/5"
+                                : "text-foreground"
+                            }`}
+                          >
+                            {rVal.toFixed(2)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {numericColumns.length > 0 && (
+          <section className="rounded-xl border border-border bg-card overflow-hidden">
+            <div className="px-5 py-4 bg-secondary text-secondary-foreground">
+              <h2 className="text-base font-semibold text-white">Statistical Summary</h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3 text-left">Parameter</th>
+                    <th className="px-4 py-3 text-right">Count</th>
+                    <th className="px-4 py-3 text-right">Mean</th>
+                    <th className="px-4 py-3 text-right">Std Dev</th>
+                    <th className="px-4 py-3 text-right">Min</th>
+                    <th className="px-4 py-3 text-right">Q1 (25%)</th>
+                    <th className="px-4 py-3 text-right">Median</th>
+                    <th className="px-4 py-3 text-right">Q3 (75%)</th>
+                    <th className="px-4 py-3 text-right">Max</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {numericColumns.map((col) => {
+                    const st = summaryStats[col] || {};
+                    return (
+                      <tr key={col} className="hover:bg-muted/30">
+                        <td className="px-4 py-3 font-medium">{col}</td>
+                        <td className="px-4 py-3 text-right font-mono">{st.count ?? "—"}</td>
+                        <td className="px-4 py-3 text-right font-mono">{fmt(st.mean)}</td>
+                        <td className="px-4 py-3 text-right font-mono">{fmt(st.std)}</td>
+                        <td className="px-4 py-3 text-right font-mono">{fmt(st.min)}</td>
+                        <td className="px-4 py-3 text-right font-mono">{fmt(st["25%"])}</td>
+                        <td className="px-4 py-3 text-right font-mono">{fmt(st["50%"])}</td>
+                        <td className="px-4 py-3 text-right font-mono">{fmt(st["75%"])}</td>
+                        <td className="px-4 py-3 text-right font-mono">{fmt(st.max)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {dataPreview.length > 0 && (
+          <section className="rounded-xl border border-border bg-card overflow-hidden">
+            <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+              <h2 className="text-lg font-semibold">
+                Data Preview ({visibleRows.length} of {dataPreview.length} preview rows)
+              </h2>
+              {dataPreview.length > 15 && (
+                <Button variant="outline" size="sm" onClick={() => setShowAllRows((v) => !v)}>
+                  {showAllRows ? "Show Less" : "Show All"}
+                  <ChevronDown className={`h-4 w-4 ml-1.5 transition-transform ${showAllRows ? "rotate-180" : ""}`} />
+                </Button>
+              )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-xs uppercase text-muted-foreground">
+                  <tr>
+                    {columns.map((col) => (
+                      <th key={col} className="px-4 py-2.5 text-left whitespace-nowrap">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {visibleRows.map((row, idx) => (
+                    <tr key={idx} className="hover:bg-muted/30">
+                      {columns.map((col) => {
+                        const val = row[col] ?? "N/A";
+                        const flagged = isOutlier(col, val);
+                        return (
+                          <td
+                            key={col}
+                            title={flagged ? "Value > 2σ from parameter mean" : undefined}
+                            className={`px-4 py-2 whitespace-nowrap font-mono text-xs ${
+                              flagged ? "text-primary font-semibold bg-primary/10" : ""
+                            }`}
+                          >
+                            {String(val)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+      </main>
     </div>
   );
 };

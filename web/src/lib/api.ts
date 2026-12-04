@@ -1,7 +1,7 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 
-  (typeof window !== 'undefined' && window.location.hostname !== 'localhost' 
-    ? `https://${window.location.hostname.replace('-5173', '-8000').replace('-5000', '-8000')}/api`
-    : 'http://127.0.0.1:8000/api');
+  (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
+    ? 'https://chemizer-analytics-3plh.onrender.com/api'
+    : 'http://127.0.0.1:8001/api');
 
 interface ApiResponse<T = unknown> {
   data?: T;
@@ -15,6 +15,7 @@ interface UserData {
   full_name?: string;
   date_of_birth?: string;
   gender?: string;
+  is_guest?: boolean;
 }
 
 class APIClient {
@@ -126,6 +127,37 @@ class APIClient {
       return { data: result };
     } catch (error) {
       console.error('Login error:', error);
+      return { error: 'Network error. Please check if Django server is running.' };
+    }
+  }
+
+  async guestLogin(): Promise<ApiResponse> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/guest/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        return { error: this.formatError(result) };
+      }
+
+      if (result.token) {
+        this.setToken(result.token);
+        this.setUserData({
+          user_id: result.user_id,
+          username: result.username,
+          email: result.email,
+          full_name: result.full_name,
+          is_guest: true,
+        });
+        localStorage.setItem('login_timestamp', Date.now().toString());
+      }
+
+      return { data: result };
+    } catch (error) {
+      console.error('Guest login error:', error);
       return { error: 'Network error. Please check if Django server is running.' };
     }
   }
@@ -472,6 +504,27 @@ class APIClient {
       }
       return { data: result };
     } catch (error) {
+      return { error: 'Network error. Please try again.' };
+    }
+  }
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<ApiResponse> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/change-password/`, {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        return { error: this.formatError(result) };
+      }
+      return { data: result };
+    } catch {
       return { error: 'Network error. Please try again.' };
     }
   }
